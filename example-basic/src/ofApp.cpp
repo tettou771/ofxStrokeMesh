@@ -4,143 +4,140 @@ void ofApp::setup() {
     ofSetFrameRate(60);
     ofBackground(30);
 
-    currentCapType = 0;
-    currentJoinType = 0;
     strokeWidth = 20.0f;
 
-    // ----------------------------------------------------------
-    // 1. 直線（折れ線）
-    // ----------------------------------------------------------
-    strokeLine.addVertex(100, 150);
-    strokeLine.addVertex(200, 100);
-    strokeLine.addVertex(300, 150);
-    strokeLine.addVertex(400, 100);
-    strokeLine.setWidth(strokeWidth);
-    strokeLine.setColor(ofColor::fromHsb(0, 200, 255));
-    strokeLine.update();
+    // 3x3のグリッドで全組み合わせを表示
+    // 行: Cap (BUTT, ROUND, SQUARE)
+    // 列: Join (MITER, ROUND, BEVEL)
 
-    // ----------------------------------------------------------
-    // 2. 曲線（ofPolylineのベジェ）
-    // ----------------------------------------------------------
-    ofPolyline curve;
-    curve.addVertex(100, 350);
-    curve.bezierTo(200, 250, 300, 450, 400, 350);
-    curve = curve.getResampledBySpacing(10); // スムーズに
+    // グリッドに合わせた配置
+    float gridLeft = 80;
+    float gridTop = 60;
+    float colWidth = 200;
+    float rowHeight = 170;
+    float headerHeight = 25;
+    float labelWidth = 70;
 
-    strokeCurve.setShape(curve);
-    strokeCurve.setWidth(strokeWidth);
-    strokeCurve.setColor(ofColor::fromHsb(60, 200, 255));
-    strokeCurve.update();
+    for (int cap = 0; cap < 3; cap++) {
+        for (int join = 0; join < 3; join++) {
+            ofxStrokeMesh stroke;
 
-    // ----------------------------------------------------------
-    // 3. 閉じた三角形
-    // ----------------------------------------------------------
-    ofPolyline triangle;
-    triangle.addVertex(600, 100);
-    triangle.addVertex(750, 200);
-    triangle.addVertex(550, 200);
-    triangle.setClosed(true);
+            // 折れ線を作成（角が見えるように）
+            float cx = gridLeft + labelWidth + join * colWidth + colWidth / 2;
+            float cy = gridTop + headerHeight + cap * rowHeight + rowHeight / 2;
 
-    strokePolygon.setShape(triangle);
-    strokePolygon.setWidth(strokeWidth);
-    strokePolygon.setColor(ofColor::fromHsb(120, 200, 255));
-    strokePolygon.update();
+            stroke.addVertex(cx - 80, cy);
+            stroke.addVertex(cx - 20, cy - 50);
+            stroke.addVertex(cx + 20, cy + 50);
+            stroke.addVertex(cx + 80, cy);
 
-    // ----------------------------------------------------------
-    // 4. 星型
-    // ----------------------------------------------------------
-    ofPolyline star;
-    float cx = 650, cy = 400;
-    float outerR = 100, innerR = 40;
-    int points = 5;
-    for (int i = 0; i < points * 2; i++) {
-        float angle = ofDegToRad(i * 180.0f / points - 90);
-        float r = (i % 2 == 0) ? outerR : innerR;
-        star.addVertex(cx + cos(angle) * r, cy + sin(angle) * r);
+            stroke.setWidth(strokeWidth);
+            stroke.setCapType((ofxStrokeMesh::CapType)cap);
+            stroke.setJoinType((ofxStrokeMesh::JoinType)join);
+
+            // 色分け
+            int hue = (cap * 3 + join) * 25;
+            stroke.setColor(ofColor::fromHsb(hue, 200, 255));
+
+            stroke.update();
+            strokes.push_back(stroke);
+        }
     }
-    star.setClosed(true);
 
-    strokeStar.setShape(star);
-    strokeStar.setWidth(strokeWidth);
-    strokeStar.setColor(ofColor::fromHsb(200, 200, 255));
-    strokeStar.update();
+    // 閉じた形状も追加（星型）
+    float starX = gridLeft + labelWidth + 3 * colWidth + colWidth / 2;
+    for (int cap = 0; cap < 3; cap++) {
+        ofxStrokeMesh stroke;
+
+        ofPolyline star;
+        float cy = gridTop + headerHeight + cap * rowHeight + rowHeight / 2;
+        float outerR = 60, innerR = 25;
+        int points = 5;
+        for (int i = 0; i < points * 2; i++) {
+            float angle = ofDegToRad(i * 180.0f / points - 90);
+            float r = (i % 2 == 0) ? outerR : innerR;
+            star.addVertex(starX + cos(angle) * r, cy + sin(angle) * r);
+        }
+        star.setClosed(true);
+
+        stroke.setShape(star);
+        stroke.setWidth(strokeWidth);
+        stroke.setJoinType((ofxStrokeMesh::JoinType)cap);  // 行ごとにJoin変更
+        stroke.setColor(ofColor::fromHsb(200 + cap * 20, 200, 255));
+        stroke.update();
+
+        closedStrokes.push_back(stroke);
+    }
 }
 
 void ofApp::update() {
-    // インタラクティブに変更があれば更新
 }
 
 void ofApp::draw() {
-    // ストロークを描画
-    strokeLine.draw();
-    strokeCurve.draw();
-    strokePolygon.draw();
-    strokeStar.draw();
+    float gridLeft = 80;
+    float gridTop = 60;
+    float colWidth = 200;
+    float rowHeight = 170;
+    float headerHeight = 25;
+    float labelWidth = 70;
 
-    // 情報表示
+    // グリッド線を描画
+    ofSetColor(50);
+    // 縦線
+    ofDrawLine(gridLeft, gridTop, gridLeft, gridTop + headerHeight + rowHeight * 3);
+    ofDrawLine(gridLeft + labelWidth, gridTop, gridLeft + labelWidth, gridTop + headerHeight + rowHeight * 3);
+    for (int j = 1; j <= 4; j++) {
+        float x = gridLeft + labelWidth + j * colWidth;
+        ofDrawLine(x, gridTop, x, gridTop + headerHeight + rowHeight * 3);
+    }
+    // 横線
+    ofDrawLine(gridLeft, gridTop, gridLeft + labelWidth + colWidth * 4, gridTop);
+    ofDrawLine(gridLeft, gridTop + headerHeight, gridLeft + labelWidth + colWidth * 4, gridTop + headerHeight);
+    for (int c = 1; c <= 3; c++) {
+        float y = gridTop + headerHeight + c * rowHeight;
+        ofDrawLine(gridLeft, y, gridLeft + labelWidth + colWidth * 4, y);
+    }
+
+    // ヘッダー背景
+    ofSetColor(40);
+    ofDrawRectangle(gridLeft + 1, gridTop + 1, labelWidth + colWidth * 4 - 2, headerHeight - 1);
+    ofDrawRectangle(gridLeft + 1, gridTop + headerHeight + 1, labelWidth - 1, rowHeight * 3 - 2);
+
+    // 列ラベル (Join Type)
     ofSetColor(255);
+    string joinNames[] = {"MITER", "ROUND", "BEVEL", "CLOSED"};
+    for (int j = 0; j < 4; j++) {
+        float x = gridLeft + labelWidth + j * colWidth + colWidth / 2 - 20;
+        ofDrawBitmapString(joinNames[j], x, gridTop + 18);
+    }
+
+    // 行ラベル (Cap Type)
     string capNames[] = {"BUTT", "ROUND", "SQUARE"};
-    string joinNames[] = {"MITER", "ROUND", "BEVEL"};
+    for (int c = 0; c < 3; c++) {
+        float y = gridTop + headerHeight + c * rowHeight + rowHeight / 2 + 5;
+        ofDrawBitmapString(capNames[c], gridLeft + 8, y);
+    }
 
-    stringstream ss;
-    ss << "ofxStrokeMesh Example" << endl;
-    ss << "----------------------" << endl;
-    ss << "Cap Type (C): " << capNames[currentCapType] << endl;
-    ss << "Join Type (J): " << joinNames[currentJoinType] << endl;
-    ss << "Width (UP/DOWN): " << strokeWidth << endl;
-    ss << endl;
-    ss << "Press C to cycle cap types" << endl;
-    ss << "Press J to cycle join types" << endl;
-    ss << "Press UP/DOWN to change width" << endl;
+    // 左上コーナーのラベル
+    ofSetColor(120);
+    ofDrawBitmapString("Cap", gridLeft + 15, gridTop + 22);
+    ofDrawBitmapString("Join", gridLeft + 30, gridTop + 12);
 
-    ofDrawBitmapString(ss.str(), 20, ofGetHeight() - 150);
+    // ストロークを描画
+    for (auto& s : strokes) {
+        s.draw();
+    }
+
+    // 閉じた形状を描画
+    for (auto& s : closedStrokes) {
+        s.draw();
+    }
+
+    // 情報
+    ofSetColor(255);
+    ofDrawBitmapString("Width: " + ofToString(strokeWidth), 10, ofGetHeight() - 20);
+
 }
 
 void ofApp::keyPressed(int key) {
-    bool needsUpdate = false;
-
-    if (key == 'c' || key == 'C') {
-        currentCapType = (currentCapType + 1) % 3;
-        ofxStrokeMesh::CapType cap = (ofxStrokeMesh::CapType)currentCapType;
-        strokeLine.setCapType(cap);
-        strokeCurve.setCapType(cap);
-        strokePolygon.setCapType(cap);
-        strokeStar.setCapType(cap);
-        needsUpdate = true;
-    }
-
-    if (key == 'j' || key == 'J') {
-        currentJoinType = (currentJoinType + 1) % 3;
-        ofxStrokeMesh::JoinType join = (ofxStrokeMesh::JoinType)currentJoinType;
-        strokeLine.setJoinType(join);
-        strokeCurve.setJoinType(join);
-        strokePolygon.setJoinType(join);
-        strokeStar.setJoinType(join);
-        needsUpdate = true;
-    }
-
-    if (key == OF_KEY_UP) {
-        strokeWidth += 5;
-        strokeLine.setWidth(strokeWidth);
-        strokeCurve.setWidth(strokeWidth);
-        strokePolygon.setWidth(strokeWidth);
-        strokeStar.setWidth(strokeWidth);
-        needsUpdate = true;
-    }
-
-    if (key == OF_KEY_DOWN) {
-        strokeWidth = max(1.0f, strokeWidth - 5);
-        strokeLine.setWidth(strokeWidth);
-        strokeCurve.setWidth(strokeWidth);
-        strokePolygon.setWidth(strokeWidth);
-        strokeStar.setWidth(strokeWidth);
-        needsUpdate = true;
-    }
-
-    if (needsUpdate) {
-        strokeLine.update();
-        strokeCurve.update();
-        strokePolygon.update();
-        strokeStar.update();
-    }
 }

@@ -10,13 +10,8 @@ public:
     void draw();
     void keyPressed(int key);
 
-    // 複数のストロークをテスト
-    ofxStrokeMesh strokeLine;      // 直線
-    ofxStrokeMesh strokeCurve;     // 曲線
-    ofxStrokeMesh strokePolygon;   // ポリゴン（閉じた形状）
-    ofxStrokeMesh strokeStar;      // 星型
+    vector<ofxStrokeMesh> strokes;        // 開いた形状（3x3グリッド）
+    vector<ofxStrokeMesh> closedStrokes;  // 閉じた形状（星型）
 
-    int currentCapType;
-    int currentJoinType;
     float strokeWidth;
 };
