@@ -69,8 +69,27 @@ void ofxStrokeMesh::addVertex(glm::vec3 p) {
     bDirty = true;
 }
 
+void ofxStrokeMesh::addVertexWithWidth(float x, float y, float width) {
+    addVertexWithWidth(glm::vec3(x, y, 0), width);
+}
+
+void ofxStrokeMesh::addVertexWithWidth(glm::vec3 p, float width) {
+    if (polylines.empty()) {
+        polylines.push_back(ofPolyline());
+    }
+    polylines[0].addVertex(p);
+    widths.push_back(width);
+    bDirty = true;
+}
+
+void ofxStrokeMesh::setWidths(const vector<float>& w) {
+    widths = w;
+    bDirty = true;
+}
+
 void ofxStrokeMesh::setShape(const ofPath& path) {
     polylines = path.getOutline();
+    widths.clear();  // 可変幅をリセット
     if (!polylines.empty()) {
         bClosed = polylines[0].isClosed();
     }
@@ -80,6 +99,7 @@ void ofxStrokeMesh::setShape(const ofPath& path) {
 void ofxStrokeMesh::setShape(const ofPolyline& polyline) {
     polylines.clear();
     polylines.push_back(polyline);
+    widths.clear();  // 可変幅をリセット
     bClosed = polyline.isClosed();
     bDirty = true;
 }
@@ -99,6 +119,25 @@ void ofxStrokeMesh::update() {
     mesh.clear();
     mesh.setMode(OF_PRIMITIVE_TRIANGLES);
 
+    // 頂点ごとの太さを準備（指定がなければデフォルト値で埋める）
+    vector<float> vertWidths;
+    int totalVerts = 0;
+    for (auto& pl : polylines) {
+        totalVerts += pl.size();
+    }
+
+    if (widths.empty()) {
+        // 可変幅が指定されていない場合はデフォルト値
+        vertWidths.resize(totalVerts, strokeWidth);
+    } else if (widths.size() < totalVerts) {
+        // 足りない分はデフォルト値で埋める
+        vertWidths = widths;
+        vertWidths.resize(totalVerts, strokeWidth);
+    } else {
+        vertWidths = widths;
+    }
+
+    int widthOffset = 0;
     for (auto& pl : polylines) {
         if (pl.size() < 2) continue;
 
@@ -106,7 +145,11 @@ void ofxStrokeMesh::update() {
             pl.setClosed(true);
         }
 
-        appendStrokeToMesh(pl, mesh);
+        // このポリラインに対応する太さの部分を抽出
+        vector<float> plWidths(vertWidths.begin() + widthOffset,
+                               vertWidths.begin() + widthOffset + pl.size());
+        appendStrokeToMesh(pl, mesh, plWidths);
+        widthOffset += pl.size();
     }
 
     bDirty = false;
@@ -148,17 +191,23 @@ static void addTriangle(ofMesh& mesh, glm::vec3 a, glm::vec3 b, glm::vec3 c, ofC
 }
 
 // ----------------------------------------------------------
-// メインのストローク生成ロジック
+// メインのストローク生成ロジック（可変幅対応）
 // ----------------------------------------------------------
 
-void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh) {
+void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh, const vector<float>& vertWidths) {
     const auto& verts = pl.getVertices();
     int numVerts = verts.size();
     if (numVerts < 2) return;
 
-    float halfWidth = strokeWidth * 0.5f;
     bool isClosed = pl.isClosed();
     int numSegments = isClosed ? numVerts : numVerts - 1;
+
+    // 頂点ごとのhalfWidthを取得するラムダ
+    auto getHalfWidth = [&](int idx) -> float {
+        if (idx < 0) idx += numVerts;
+        idx = idx % numVerts;
+        return vertWidths[idx] * 0.5f;
+    };
 
     // BEVEL/ROUNDの場合：各セグメントを独立して描画
     if (joinType == JOIN_BEVEL || joinType == JOIN_ROUND) {
@@ -171,10 +220,13 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
             glm::vec3 p1 = verts[i1];
             glm::vec3 n = getNormal(p0, p1);
 
-            glm::vec3 left0 = p0 + n * halfWidth;
-            glm::vec3 right0 = p0 - n * halfWidth;
-            glm::vec3 left1 = p1 + n * halfWidth;
-            glm::vec3 right1 = p1 - n * halfWidth;
+            float hw0 = getHalfWidth(i0);
+            float hw1 = getHalfWidth(i1);
+
+            glm::vec3 left0 = p0 + n * hw0;
+            glm::vec3 right0 = p0 - n * hw0;
+            glm::vec3 left1 = p1 + n * hw1;
+            glm::vec3 right1 = p1 - n * hw1;
 
             addTriangle(targetMesh, left0, right0, left1, strokeColor);
             addTriangle(targetMesh, right0, right1, left1, strokeColor);
@@ -185,7 +237,6 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
             bool isEndpoint = !isClosed && (i == 0 || i == numVerts - 1);
             if (isEndpoint) continue;
 
-            int prevSeg = (i - 1 + numVerts) % numVerts;
             int currSeg = i;
             if (!isClosed && currSeg >= numSegments) continue;
 
@@ -195,6 +246,8 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
 
             glm::vec3 n1 = getNormal(prev, curr);
             glm::vec3 n2 = getNormal(curr, next);
+
+            float hw = getHalfWidth(i);
 
             // 曲がる方向を判定
             glm::vec3 d1 = glm::normalize(curr - prev);
@@ -209,51 +262,42 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
             // 内側の隙間を埋める三角形
             glm::vec3 innerP1, innerP2;
             if (turnsLeft) {
-                innerP1 = curr - n1 * halfWidth;
-                innerP2 = curr - n2 * halfWidth;
+                innerP1 = curr - n1 * hw;
+                innerP2 = curr - n2 * hw;
             } else {
-                innerP1 = curr + n1 * halfWidth;
-                innerP2 = curr + n2 * halfWidth;
+                innerP1 = curr + n1 * hw;
+                innerP2 = curr + n2 * hw;
             }
             addTriangle(targetMesh, curr, innerP1, innerP2, strokeColor);
 
             // 外側の処理
-            glm::vec3 outerP1 = turnsLeft ? (curr + n1 * halfWidth) : (curr - n1 * halfWidth);
-            glm::vec3 outerP2 = turnsLeft ? (curr + n2 * halfWidth) : (curr - n2 * halfWidth);
+            glm::vec3 outerP1 = turnsLeft ? (curr + n1 * hw) : (curr - n1 * hw);
+            glm::vec3 outerP2 = turnsLeft ? (curr + n2 * hw) : (curr - n2 * hw);
 
             if (joinType == JOIN_BEVEL) {
                 addTriangle(targetMesh, curr, outerP1, outerP2, strokeColor);
             }
             else if (joinType == JOIN_ROUND) {
                 // 外側の角を円弧で丸める
-                int segments = max(8, (int)(strokeWidth));
+                int segments = max(8, (int)(hw * 2));
 
-                // outerP1とouterP2の角度を計算（currを中心として）
                 glm::vec3 dir1 = glm::normalize(outerP1 - curr);
                 glm::vec3 dir2 = glm::normalize(outerP2 - curr);
                 float angle1 = atan2(dir1.y, dir1.x);
                 float angle2 = atan2(dir2.y, dir2.x);
 
-                // 角度差を計算
                 float deltaAngle = angle2 - angle1;
-
-                // 正規化（-PI〜PIの範囲に）
                 while (deltaAngle > PI) deltaAngle -= 2 * PI;
                 while (deltaAngle < -PI) deltaAngle += 2 * PI;
 
-                // 外側に膨らむ方向の円弧を選ぶ（短い方の円弧を使う）
-                // 角度差がPI以下なら短い方、それ以上なら長い方になる
-                // 常に短い方を選ぶために、-PI〜PIに正規化済み
-
-                // 扇形を描画
                 for (int j = 0; j < segments; j++) {
                     float t1 = (float)j / segments;
                     float t2 = (float)(j + 1) / segments;
                     float a1 = angle1 + deltaAngle * t1;
                     float a2 = angle1 + deltaAngle * t2;
 
-                    glm::vec3 pt1 = curr + glm::vec3(cos(a1), sin(a1), 0) * halfWidth;
-                    glm::vec3 pt2 = curr + glm::vec3(cos(a2), sin(a2), 0) * halfWidth;
+                    glm::vec3 pt1 = curr + glm::vec3(cos(a1), sin(a1), 0) * hw;
+                    glm::vec3 pt2 = curr + glm::vec3(cos(a2), sin(a2), 0) * hw;
 
                     addTriangle(targetMesh, curr, pt1, pt2, strokeColor);
                 }
@@ -271,6 +315,8 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
             glm::vec3 curr = verts[i];
             glm::vec3 leftPt, rightPt;
 
+            float hw = getHalfWidth(i);
+
             int prevIdx = (i == 0) ? (isClosed ? numVerts - 1 : 0) : i - 1;
             int nextIdx = (i == numVerts - 1) ? (isClosed ? 0 : numVerts - 1) : i + 1;
 
@@ -279,13 +325,13 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
 
             if (!isClosed && i == 0) {
                 glm::vec3 normal = getNormal(curr, next);
-                leftPt = curr + normal * halfWidth;
-                rightPt = curr - normal * halfWidth;
+                leftPt = curr + normal * hw;
+                rightPt = curr - normal * hw;
             }
             else if (!isClosed && i == numVerts - 1) {
                 glm::vec3 normal = getNormal(prev, curr);
-                leftPt = curr + normal * halfWidth;
-                rightPt = curr - normal * halfWidth;
+                leftPt = curr + normal * hw;
+                rightPt = curr - normal * hw;
             }
             else {
                 glm::vec3 n1 = getNormal(prev, curr);
@@ -304,16 +350,15 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
                 if (miterLength <= miterLimit) {
                     glm::vec3 miterNormal = avgNormal * miterLength;
                     if (turnsLeft) {
-                        leftPt = curr + miterNormal * halfWidth;
-                        rightPt = curr - avgNormal * halfWidth;
+                        leftPt = curr + miterNormal * hw;
+                        rightPt = curr - avgNormal * hw;
                     } else {
-                        leftPt = curr + avgNormal * halfWidth;
-                        rightPt = curr - miterNormal * halfWidth;
+                        leftPt = curr + avgNormal * hw;
+                        rightPt = curr - miterNormal * hw;
                     }
                 } else {
-                    // miter limitを超えた場合は平均法線
-                    leftPt = curr + avgNormal * halfWidth;
-                    rightPt = curr - avgNormal * halfWidth;
+                    leftPt = curr + avgNormal * hw;
+                    rightPt = curr - avgNormal * hw;
                 }
             }
 
@@ -338,25 +383,26 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
     // Cap処理（開いた線の端）
     // ----------------------------------------------------------
     if (!isClosed) {
+        float startHW = getHalfWidth(0);
         glm::vec3 startDir = glm::normalize(verts[1] - verts[0]);
         glm::vec3 startNormal = getNormal(verts[0], verts[1]);
 
         if (capType == CAP_SQUARE) {
-            glm::vec3 left = verts[0] + startNormal * halfWidth;
-            glm::vec3 right = verts[0] - startNormal * halfWidth;
-            glm::vec3 extLeft = left - startDir * halfWidth;
-            glm::vec3 extRight = right - startDir * halfWidth;
+            glm::vec3 left = verts[0] + startNormal * startHW;
+            glm::vec3 right = verts[0] - startNormal * startHW;
+            glm::vec3 extLeft = left - startDir * startHW;
+            glm::vec3 extRight = right - startDir * startHW;
             addTriangle(targetMesh, left, extLeft, extRight, strokeColor);
             addTriangle(targetMesh, left, extRight, right, strokeColor);
         }
         else if (capType == CAP_ROUND) {
-            int segments = max(8, (int)(strokeWidth * 2));
+            int segments = max(8, (int)(startHW * 4));
             for (int j = 0; j < segments; j++) {
                 float a1 = PI * (float)j / segments;
                 float a2 = PI * (float)(j + 1) / segments;
 
-                glm::vec3 pt1 = verts[0] - startNormal * cos(a1) * halfWidth - startDir * sin(a1) * halfWidth;
-                glm::vec3 pt2 = verts[0] - startNormal * cos(a2) * halfWidth - startDir * sin(a2) * halfWidth;
+                glm::vec3 pt1 = verts[0] - startNormal * cos(a1) * startHW - startDir * sin(a1) * startHW;
+                glm::vec3 pt2 = verts[0] - startNormal * cos(a2) * startHW - startDir * sin(a2) * startHW;
 
                 addTriangle(targetMesh, verts[0], pt1, pt2, strokeColor);
             }
@@ -364,25 +410,26 @@ void ofxStrokeMesh::appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh)
 
         // 終点
         int last = numVerts - 1;
+        float endHW = getHalfWidth(last);
         glm::vec3 endDir = glm::normalize(verts[last] - verts[last - 1]);
         glm::vec3 endNormal = getNormal(verts[last - 1], verts[last]);
 
         if (capType == CAP_SQUARE) {
-            glm::vec3 left = verts[last] + endNormal * halfWidth;
-            glm::vec3 right = verts[last] - endNormal * halfWidth;
-            glm::vec3 extLeft = left + endDir * halfWidth;
-            glm::vec3 extRight = right + endDir * halfWidth;
+            glm::vec3 left = verts[last] + endNormal * endHW;
+            glm::vec3 right = verts[last] - endNormal * endHW;
+            glm::vec3 extLeft = left + endDir * endHW;
+            glm::vec3 extRight = right + endDir * endHW;
             addTriangle(targetMesh, left, right, extRight, strokeColor);
             addTriangle(targetMesh, left, extRight, extLeft, strokeColor);
         }
         else if (capType == CAP_ROUND) {
-            int segments = max(8, (int)(strokeWidth * 2));
+            int segments = max(8, (int)(endHW * 4));
             for (int j = 0; j < segments; j++) {
                 float a1 = PI * (float)j / segments;
                 float a2 = PI * (float)(j + 1) / segments;
 
-                glm::vec3 pt1 = verts[last] + endNormal * cos(a1) * halfWidth + endDir * sin(a1) * halfWidth;
-                glm::vec3 pt2 = verts[last] + endNormal * cos(a2) * halfWidth + endDir * sin(a2) * halfWidth;
+                glm::vec3 pt1 = verts[last] + endNormal * cos(a1) * endHW + endDir * sin(a1) * endHW;
+                glm::vec3 pt2 = verts[last] + endNormal * cos(a2) * endHW + endDir * sin(a2) * endHW;
 
                 addTriangle(targetMesh, verts[last], pt1, pt2, strokeColor);
             }

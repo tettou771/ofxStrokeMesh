@@ -52,6 +52,13 @@ public:
     // 頂点を1つずつ追加する（ofPolylineライクな使い方）
     void addVertex(float x, float y, float z = 0);
     void addVertex(glm::vec3 p);
+
+    // 頂点と太さを同時に追加（可変幅ストローク用）
+    void addVertexWithWidth(float x, float y, float width);
+    void addVertexWithWidth(glm::vec3 p, float width);
+
+    // 太さの配列を直接設定
+    void setWidths(const vector<float>& widths);
     
     // 既存の形状をセットして上書きする
     void setShape(const ofPath& path);
@@ -87,10 +94,11 @@ public:
 private:
     // 内部データ
     vector<ofPolyline> polylines; // 描画元のラインデータ（複数本に対応）
+    vector<float> widths;         // 頂点ごとの太さ（可変幅用）
     ofMesh mesh;                  // 生成後のメッシュ
-    
+
     // スタイル設定値
-    float strokeWidth;
+    float strokeWidth;            // デフォルトの太さ（widthsが空の場合に使用）
     ofColor strokeColor;
     CapType capType;
     JoinType joinType;
@@ -101,7 +109,7 @@ private:
     bool bDirty;
 
     // 内部ロジック：1本のPolylineをメッシュに追加する
-    void appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh);
+    void appendStrokeToMesh(const ofPolyline& pl, ofMesh& targetMesh, const vector<float>& vertWidths);
     
     // 幾何計算ヘルパー
     glm::vec3 getNormal(glm::vec3 p1, glm::vec3 p2);

@@ -46,6 +46,16 @@ ofPath path;
 ofxStrokeMesh stroke(path);
 stroke.update();
 stroke.draw();
+
+// 可変幅ストローク
+ofxStrokeMesh brush;
+brush.addVertexWithWidth(100, 100, 5.0f);   // 細い
+brush.addVertexWithWidth(200, 150, 30.0f);  // 太い
+brush.addVertexWithWidth(300, 100, 10.0f);  // 中くらい
+brush.setCapType(ofxStrokeMesh::CAP_ROUND);
+brush.setJoinType(ofxStrokeMesh::JOIN_ROUND);
+brush.update();
+brush.draw();
 ```
 
 ## API
@@ -72,6 +82,8 @@ void setMiterLimit(float limit);
 
 // 入力
 void addVertex(float x, float y, float z = 0);
+void addVertexWithWidth(float x, float y, float width);  // 可変幅
+void setWidths(const vector<float>& widths);             // 太さ配列を設定
 void setShape(const ofPath& path);
 void setShape(const ofPolyline& polyline);
 void setClosed(bool closed);

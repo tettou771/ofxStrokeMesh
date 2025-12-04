@@ -46,6 +46,16 @@ ofPath path;
 ofxStrokeMesh stroke(path);
 stroke.update();
 stroke.draw();
+
+// Variable width stroke
+ofxStrokeMesh brush;
+brush.addVertexWithWidth(100, 100, 5.0f);   // thin
+brush.addVertexWithWidth(200, 150, 30.0f);  // thick
+brush.addVertexWithWidth(300, 100, 10.0f);  // medium
+brush.setCapType(ofxStrokeMesh::CAP_ROUND);
+brush.setJoinType(ofxStrokeMesh::JOIN_ROUND);
+brush.update();
+brush.draw();
 ```
 
 ## API
@@ -72,6 +82,8 @@ void setMiterLimit(float limit);
 
 // Input
 void addVertex(float x, float y, float z = 0);
+void addVertexWithWidth(float x, float y, float width);  // Variable width
+void setWidths(const vector<float>& widths);             // Set width array
 void setShape(const ofPath& path);
 void setShape(const ofPolyline& polyline);
 void setClosed(bool closed);

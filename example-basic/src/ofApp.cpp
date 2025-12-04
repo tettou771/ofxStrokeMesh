@@ -68,6 +68,18 @@ void ofApp::setup() {
 
         closedStrokes.push_back(stroke);
     }
+
+    // 可変幅ストロークのデモ（画面下部）
+    variableStroke.addVertexWithWidth(100, 680, 5.0f);   // 細い
+    variableStroke.addVertexWithWidth(250, 640, 30.0f);  // 太い
+    variableStroke.addVertexWithWidth(400, 680, 10.0f);  // 中くらい
+    variableStroke.addVertexWithWidth(550, 640, 40.0f);  // もっと太い
+    variableStroke.addVertexWithWidth(700, 680, 5.0f);   // また細い
+    variableStroke.addVertexWithWidth(850, 640, 25.0f);  // 太い
+    variableStroke.setColor(ofColor::white);
+    variableStroke.setCapType(ofxStrokeMesh::CAP_ROUND);
+    variableStroke.setJoinType(ofxStrokeMesh::JOIN_ROUND);
+    variableStroke.update();
 }
 
 void ofApp::update() {
@@ -132,6 +144,11 @@ void ofApp::draw() {
     for (auto& s : closedStrokes) {
         s.draw();
     }
+
+    // 可変幅ストロークを描画
+    variableStroke.draw();
+    ofSetColor(150);
+    ofDrawBitmapString("Variable Width Stroke", 400, 720);
 
     // 情報
     ofSetColor(255);
